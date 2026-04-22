@@ -1,0 +1,25 @@
+# Dependencies
+frontend/node_modules/
+
+# Build output
+frontend/dist/
+backend/**/bin/
+backend/**/obj/
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user
+
+# OMC / Claude
+.omc/
+.claude/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Environment
+*.env
+*.env.local
