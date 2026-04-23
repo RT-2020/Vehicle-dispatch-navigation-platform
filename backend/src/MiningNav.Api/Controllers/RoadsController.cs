@@ -30,6 +30,17 @@ public class RoadsController(IRoadService roadService, IHubContext<MonitorHub> h
         }));
     }
 
+    [HttpGet("nodes")]
+    public async Task<ActionResult<List<RoadNodeDto>>> GetAllNodes()
+    {
+        var nodes = await roadService.GetAllNodesAsync();
+        return Ok(nodes.Select(n => new RoadNodeDto
+        {
+            Id = n.Id, Name = n.Name, NodeType = n.NodeType, Elevation = n.Elevation,
+            Lat = n.Geom?.Y, Lng = n.Geom?.X
+        }));
+    }
+
     [HttpPost]
     public async Task<ActionResult<RoadEdgeDto>> Create([FromBody] CreateRoadRequest req)
     {

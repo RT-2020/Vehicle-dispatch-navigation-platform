@@ -10,6 +10,7 @@ public interface IVehicleService
     Task<Vehicle?> GetByIdAsync(int id);
     Task UpdateLoadStatusAsync(int id, string loadStatus);
     Task UpdatePositionAsync(int vehicleId, double lat, double lng, double speed, double heading, int seq, double elevation = 0);
+    Task<List<VehiclePositionHistory>> GetHistoryAsync(int vehicleId, DateTime? from, DateTime? to);
 }
 
 public class VehicleService : IVehicleService
@@ -59,5 +60,18 @@ public class VehicleService : IVehicleService
         });
 
         await _db.SaveChangesAsync();
+    }
+
+    public async Task<List<VehiclePositionHistory>> GetHistoryAsync(int vehicleId, DateTime? from, DateTime? to)
+    {
+        var query = _db.VehiclePositionHistories
+            .Where(h => h.VehicleId == vehicleId);
+
+        if (from.HasValue)
+            query = query.Where(h => h.RecordedAt >= from.Value);
+        if (to.HasValue)
+            query = query.Where(h => h.RecordedAt <= to.Value);
+
+        return await query.OrderBy(h => h.RecordedAt).ToListAsync();
     }
 }

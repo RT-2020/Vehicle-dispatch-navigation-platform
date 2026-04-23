@@ -115,3 +115,26 @@ public class DeviationAlertDto
     public bool IsResolved { get; set; }
     public DateTime CreatedAt { get; set; }
 }
+
+public class RoadNodeDto
+{
+    public int Id { get; set; }
+    public string? Name { get; set; }
+    public string NodeType { get; set; } = "junction";
+    public double? Lat { get; set; }
+    public double? Lng { get; set; }
+    public double? Elevation { get; set; }
+}
+
+public class VehiclePositionHistoryDto
+{
+    public long Id { get; set; }
+    public int VehicleId { get; set; }
+    public double Lat { get; set; }
+    public double Lng { get; set; }
+    public double? Elevation { get; set; }
+    public double? Speed { get; set; }
+    public double? Heading { get; set; }
+    public int Seq { get; set; }
+    public DateTime RecordedAt { get; set; }
+}

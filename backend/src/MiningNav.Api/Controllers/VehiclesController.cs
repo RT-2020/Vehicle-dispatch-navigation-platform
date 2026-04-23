@@ -41,4 +41,18 @@ public class VehiclesController(IVehicleService vehicleService) : ControllerBase
         await vehicleService.UpdateLoadStatusAsync(id, req.LoadStatus);
         return Ok(new { success = true });
     }
+
+    [HttpGet("{id}/history")]
+    public async Task<ActionResult<List<VehiclePositionHistoryDto>>> GetHistory(
+        int id, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+    {
+        var history = await vehicleService.GetHistoryAsync(id, from, to);
+        return Ok(history.Select(h => new VehiclePositionHistoryDto
+        {
+            Id = h.Id, VehicleId = h.VehicleId,
+            Lat = h.Lat, Lng = h.Lng, Elevation = h.Elevation,
+            Speed = h.Speed, Heading = h.Heading,
+            Seq = h.Seq, RecordedAt = h.RecordedAt
+        }));
+    }
 }

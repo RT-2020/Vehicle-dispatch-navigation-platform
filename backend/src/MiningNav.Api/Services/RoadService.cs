@@ -9,6 +9,7 @@ namespace MiningNav.Api.Services;
 public interface IRoadService
 {
     Task<List<RoadEdge>> GetAllAsync();
+    Task<List<RoadNode>> GetAllNodesAsync();
     Task<RoadEdge?> GetByIdAsync(int id);
     Task<RoadEdge> CreateAsync(double sourceLat, double sourceLng, double targetLat, double targetLng, string? roadName, string roadType, double costEmpty, double costLoaded, double revCostEmpty, double revCostLoaded, double? maxWeight, double? sourceElev = null, double? targetElev = null);
     Task UpdateAsync(int id, string? status, double? costEmpty, double? costLoaded, double? revCostEmpty, double? revCostLoaded, double? maxWeight, string? roadName);
@@ -23,6 +24,9 @@ public class RoadService : IRoadService
 
     public async Task<List<RoadEdge>> GetAllAsync() =>
         await _db.RoadEdges.OrderBy(e => e.Id).ToListAsync();
+
+    public async Task<List<RoadNode>> GetAllNodesAsync() =>
+        await _db.RoadNodes.OrderBy(n => n.Id).ToListAsync();
 
     public async Task<RoadEdge?> GetByIdAsync(int id) =>
         await _db.RoadEdges.FindAsync(id);

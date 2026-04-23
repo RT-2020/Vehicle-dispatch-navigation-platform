@@ -34,6 +34,9 @@ export interface RoadNode {
   name: string | null
   nodeType: string
   geomGeoJson: string | null
+  lat?: number | null
+  lng?: number | null
+  elevation?: number | null
 }
 
 export interface DispatchTask {
@@ -113,3 +116,16 @@ export interface StatusBubble {
 
 // Cesium 全局类型声明
 declare const Cesium: any
+
+// 车辆历史轨迹点
+export interface VehiclePositionHistory {
+  id: number
+  vehicleId: number
+  lat: number
+  lng: number
+  elevation: number | null
+  speed: number | null
+  heading: number | null
+  seq: number
+  recordedAt: string
+}

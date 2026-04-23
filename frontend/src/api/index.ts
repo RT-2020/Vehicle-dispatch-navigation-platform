@@ -11,11 +11,14 @@ export const vehiclesApi = {
   getById: (id: number) => api.get(`/vehicles/${id}`).then(r => r.data),
   updateLoadStatus: (id: number, loadStatus: string) =>
     api.put(`/vehicles/${id}/load-status`, { loadStatus }).then(r => r.data),
+  getHistory: (id: number, from?: string, to?: string) =>
+    api.get(`/vehicles/${id}/history`, { params: { from, to } }).then(r => r.data),
 }
 
 // 路网 API
 export const roadsApi = {
   getAll: () => api.get('/roads').then(r => r.data),
+  getNodes: () => api.get('/roads/nodes').then(r => r.data),
   create: (data: any) => api.post('/roads', data).then(r => r.data),
   update: (id: number, data: any) => api.put(`/roads/${id}`, data).then(r => r.data),
   delete: (id: number) => api.delete(`/roads/${id}`).then(r => r.data),

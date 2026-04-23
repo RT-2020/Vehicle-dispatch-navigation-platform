@@ -192,8 +192,8 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import type { RouteResult, DispatchTask } from '../types'
-import { routesApi, dispatchApi } from '../api'
+import type { RouteResult, DispatchTask, RoadNode } from '../types'
+import { routesApi, dispatchApi, roadsApi } from '../api'
 import { useVehicleStore } from '../stores/useVehicleStore'
 
 const props = defineProps<{ cesiumMap: any }>()
@@ -206,17 +206,15 @@ const roadEditMode = ref<string | null>(null)
 const detailTask = ref<DispatchTask | null>(null)
 const showRoadOps = ref(false)
 
-const nodes = ref<any[]>([
-  { id: 1, name: '卸载站A', nodeType: 'unloading_point' },
-  { id: 3, name: '卸载站B', nodeType: 'unloading_point' },
-  { id: 13, name: '装载点A', nodeType: 'loading_point' },
-  { id: 15, name: '装载点B', nodeType: 'loading_point' },
-  { id: 2, name: '顶部交叉', nodeType: 'junction' },
-  { id: 5, name: '上部中间', nodeType: 'junction' },
-  { id: 8, name: '中部中间', nodeType: 'junction' },
-  { id: 11, name: '下部中间', nodeType: 'junction' },
-  { id: 14, name: '底部交叉', nodeType: 'junction' },
-])
+const nodes = ref<RoadNode[]>([])
+
+async function loadNodes() {
+  try {
+    nodes.value = await roadsApi.getNodes()
+  } catch (e) {
+    console.error('加载节点列表失败', e)
+  }
+}
 
 const canCalculate = computed(() => selectedVehicleId.value && selectedNodeId.value)
 const canDispatch = computed(() => canCalculate.value && routeResult.value)
@@ -242,7 +240,7 @@ const formatTime = (iso: string) => {
 }
 
 onMounted(async () => {
-  await store.refreshTasks()
+  await Promise.all([store.refreshTasks(), loadNodes()])
 })
 
 async function calculateRoute() {

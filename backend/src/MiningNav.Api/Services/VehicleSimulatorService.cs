@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using MiningNav.Api.Data;
 using MiningNav.Api.Hubs;
+using MiningNav.Api.Models;
+using NetTopologySuite.Geometries;
 
 namespace MiningNav.Api.Services;
 
@@ -18,6 +20,9 @@ public class VehicleSimulatorService : BackgroundService
 
     // 节点坐标缓存 (nodeId → waypoint)
     private readonly Dictionary<int, Waypoint> _nodeCoords = new();
+
+    // 边几何缓存 ((source, target) → 中间路径点列表)
+    private readonly Dictionary<(int, int), List<Waypoint>> _edgePaths = new();
 
     // 车辆模拟状态
     private readonly Dictionary<int, SimVehicle> _vehicles = new();
@@ -105,6 +110,15 @@ public class VehicleSimulatorService : BackgroundService
                 _nodeCoords[node.Id] = new Waypoint(node.Geom.Y, node.Geom.X, double.IsNaN(node.Geom.Z) ? 0 : node.Geom.Z);
         }
 
+        // 缓存所有边几何路径（含正反方向）
+        var edges = await db.RoadEdges.Where(e => e.Geom != null).ToListAsync();
+        foreach (var edge in edges)
+        {
+            var forward = ExtractWaypoints(edge.Geom!);
+            _edgePaths[(edge.Source, edge.Target)] = forward;
+            _edgePaths[(edge.Target, edge.Source)] = forward.AsEnumerable().Reverse().ToList();
+        }
+
         // 加载车辆并分配路线
         var vehicles = await db.Vehicles.OrderBy(v => v.Id).ToListAsync();
         var random = new Random();
@@ -148,12 +162,38 @@ public class VehicleSimulatorService : BackgroundService
     private List<Waypoint> BuildRoute(int[] nodeIds)
     {
         var route = new List<Waypoint>();
-        foreach (var nid in nodeIds)
+        for (int i = 0; i < nodeIds.Length; i++)
         {
-            if (_nodeCoords.TryGetValue(nid, out var wp))
+            if (i == 0)
+            {
+                if (_nodeCoords.TryGetValue(nodeIds[i], out var wp))
+                    route.Add(wp);
+                continue;
+            }
+
+            // 优先使用边几何路径，使路线沿实际道路行驶
+            if (_edgePaths.TryGetValue((nodeIds[i - 1], nodeIds[i]), out var edgePoints) && edgePoints.Count > 0)
+            {
+                for (int j = 1; j < edgePoints.Count; j++)
+                    route.Add(edgePoints[j]);
+            }
+            else if (_nodeCoords.TryGetValue(nodeIds[i], out var wp))
+            {
                 route.Add(wp);
+            }
         }
         return route;
+    }
+
+    private static List<Waypoint> ExtractWaypoints(LineString geom)
+    {
+        var points = new List<Waypoint>();
+        for (int i = 0; i < geom.NumPoints; i++)
+        {
+            var p = geom.GetCoordinateN(i);
+            points.Add(new Waypoint(p.Y, p.X, double.IsNaN(p.Z) ? 0 : p.Z));
+        }
+        return points;
     }
 
     // ======== 主循环 ========

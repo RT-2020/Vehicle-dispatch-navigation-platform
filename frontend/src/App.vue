@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted } from 'vue'
 import CesiumMap from './components/CesiumMap.vue'
 import DispatchPanel from './components/DispatchPanel.vue'
 import AlertList from './components/AlertList.vue'
+import HistoryTrackPanel from './components/HistoryTrackPanel.vue'
 import { useSignalR } from './composables/useSignalR'
 import { useVehicleStore } from './stores/useVehicleStore'
 import { alertsApi } from './api'
@@ -108,7 +109,7 @@ onMounted(async () => {
   } catch {}
 })
 
-function onViewerReady(v: any) {
+function onViewerReady(_v: any) {
   viewerReady.value = true
 }
 
@@ -128,6 +129,7 @@ function flyToAlert(a: DeviationAlert) {
   <div style="width:100%;height:100%;position:relative">
     <CesiumMap ref="cesiumMap" @viewerReady="onViewerReady" />
     <DispatchPanel v-if="viewerReady" :cesiumMap="cesiumMap" />
+    <HistoryTrackPanel v-if="viewerReady" :cesiumMap="cesiumMap" />
     <AlertList :alerts="alerts" @flyTo="flyToAlert" />
   </div>
 </template>

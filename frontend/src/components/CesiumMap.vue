@@ -52,13 +52,13 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
-import type { Vehicle, RoadEdge, RouteResult } from '../types'
+import type { Vehicle, RoadEdge, RouteResult, VehiclePositionHistory } from '../types'
 import { vehiclesApi, roadsApi } from '../api'
 import { useVehicleStore } from '../stores/useVehicleStore'
 import { getOrientationForVehicle } from '../utils/vehicleOrientation'
 import {
   startAnimator, stopAnimator, startAnimation, setInitialPosition,
-  getCurrentPosition, removeAnimation
+  getCurrentPosition
 } from '../composables/useVehicleAnimator'
 
 const TRUCK_MODEL_URI = '/models/cesium_milk_truck.glb'
@@ -88,6 +88,8 @@ const overlayContainer = ref<HTMLElement | null>(null)
 const vehicleEntities = new Map<number, any>()
 const roadEntities: any[] = []
 const routeEntities: any[] = []
+const trackEntities: any[] = []
+let trackPointEntity: any = null
 const bubbleEntities: any[] = []
 const store = useVehicleStore()
 
@@ -278,7 +280,7 @@ function updateVehicleEntity(v: Vehicle) {
 
     // Bug 3 修复：使用动画器的 lastKnownPositions 作为 from 位置
     // 不再依赖 v.currentLng/Lat（已被 store 更新为新值）
-    const current = getCurrentPosition(v.id)
+    getCurrentPosition(v.id)
 
     startAnimation(
       v.id,
@@ -289,7 +291,7 @@ function updateVehicleEntity(v: Vehicle) {
 
     // 更新模型颜色和混合比例（状态着色）
     if (entity.model) {
-      entity.model.color = getStatusColors()[statusKey] || C.Color.WHITE
+      entity.model.color = getStatusColors()[statusKey] || (window as any).Cesium.Color.WHITE
       entity.model.colorBlendAmount = statusKey === 'offline' ? 0.8 : 0.5
     }
     entity.description = formatVehicleDesc(v)
@@ -332,6 +334,8 @@ function updateVehicleEntity(v: Vehicle) {
           return vehicle.plateNumber + '\n' + loadText + ' · ' + statusText
         }, false),
         font: '11px sans-serif',
+        scale: 1.0,
+        sizeInMeters: false,
         style: C.LabelStyle.FILL_AND_OUTLINE,
         outlineWidth: 2,
         showBackground: true,
@@ -339,7 +343,6 @@ function updateVehicleEntity(v: Vehicle) {
         backgroundPadding: new C.Cartesian2(8, 4),
         verticalOrigin: C.VerticalOrigin.BOTTOM,
         pixelOffset: new C.Cartesian2(0, -24),
-        scaleByDistance: new C.NearFarScalar(500, 1.0, 8000, 0.3),
         fillColor: C.Color.WHITE,
         outlineColor: C.Color.BLACK,
       },
@@ -359,7 +362,7 @@ function updateVehicleStatus(data: { vehicleId: number; status: string; loadStat
   if (entity) {
     const statusKey = computeStatusKey(data.status, data.loadStatus)
     if (entity.model) {
-      entity.model.color = getStatusColors()[statusKey] || C.Color.WHITE
+      entity.model.color = getStatusColors()[statusKey] || (window as any).Cesium.Color.WHITE
       entity.model.colorBlendAmount = statusKey === 'offline' ? 0.8 : 0.5
     }
     entity.description = formatVehicleDesc(v)
@@ -586,6 +589,65 @@ function clearRoute() {
   routeEntities.length = 0
 }
 
+function showTrack(positions: VehiclePositionHistory[]) {
+  const C = (window as any).Cesium
+  clearTrack()
+  if (positions.length < 2) return
+
+  const coords = positions.map(p => C.Cartesian3.fromDegrees(p.lng, p.lat, p.elevation || 0))
+  const elevBase = 5
+
+  // 轨迹折线
+  trackEntities.push(viewer.value.entities.add({
+    polyline: {
+      positions: coords,
+      width: 6,
+      material: new C.PolylineGlowMaterialProperty({ color: C.Color.fromCssColorString('#ffeb3b').withAlpha(0.9), glowPower: 0.2 }),
+      clampToGround: false,
+    }
+  }))
+
+  // 起点（绿色）
+  const s = positions[0]
+  trackEntities.push(viewer.value.entities.add({
+    position: C.Cartesian3.fromDegrees(s.lng, s.lat, (s.elevation || 0) + elevBase),
+    point: { pixelSize: 14, color: C.Color.LIME, outlineColor: C.Color.WHITE, outlineWidth: 2 },
+    label: { text: '起点', font: '12px sans-serif', fillColor: C.Color.WHITE, style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 2, verticalOrigin: C.VerticalOrigin.BOTTOM, pixelOffset: new C.Cartesian2(0, -18) }
+  }))
+
+  // 终点（红色）
+  const e = positions[positions.length - 1]
+  trackEntities.push(viewer.value.entities.add({
+    position: C.Cartesian3.fromDegrees(e.lng, e.lat, (e.elevation || 0) + elevBase),
+    point: { pixelSize: 14, color: C.Color.RED, outlineColor: C.Color.WHITE, outlineWidth: 2 },
+    label: { text: '终点', font: '12px sans-serif', fillColor: C.Color.WHITE, style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 2, verticalOrigin: C.VerticalOrigin.BOTTOM, pixelOffset: new C.Cartesian2(0, -18) }
+  }))
+
+  // 回放移动标记
+  trackPointEntity = viewer.value.entities.add({
+    position: C.Cartesian3.fromDegrees(s.lng, s.lat, (s.elevation || 0) + elevBase),
+    point: { pixelSize: 18, color: C.Color.CYAN, outlineColor: C.Color.WHITE, outlineWidth: 3 }
+  })
+
+  // 飞到轨迹范围
+  viewer.value.camera.flyToBoundingSphere(C.BoundingSphere.fromPoints(coords), { duration: 1 })
+}
+
+function updateTrackPoint(lat: number, lng: number, elevation?: number) {
+  if (!trackPointEntity || !viewer.value) return
+  const C = (window as any).Cesium
+  trackPointEntity.position = C.Cartesian3.fromDegrees(lng, lat, (elevation || 0) + 5)
+}
+
+function clearTrack() {
+  trackEntities.forEach(e => viewer.value.entities.remove(e))
+  trackEntities.length = 0
+  if (trackPointEntity) {
+    viewer.value.entities.remove(trackPointEntity)
+    trackPointEntity = null
+  }
+}
+
 function refreshRoads() {
   roadEntities.forEach(e => viewer.value.entities.remove(e))
   roadEntities.length = 0
@@ -594,7 +656,8 @@ function refreshRoads() {
 
 defineExpose({
   updateVehicleEntity, updateVehicleStatus,
-  showRoute, showRouteFromVehicle, clearRoute, refreshRoads, viewer
+  showRoute, showRouteFromVehicle, clearRoute, refreshRoads, viewer,
+  showTrack, updateTrackPoint, clearTrack
 })
 </script>
 
