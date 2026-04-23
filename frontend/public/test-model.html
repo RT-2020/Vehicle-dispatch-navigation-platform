@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Model Scale Test</title>
+  <script src="https://cesium.com/downloads/cesiumjs/releases/1.119/Build/Cesium/Cesium.js"></script>
+  <link href="https://cesium.com/downloads/cesiumjs/releases/1.119/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; }
+    html, body, #c { width: 100%; height: 100%; }
+    #info { position: absolute; top: 10px; left: 10px; z-index: 99;
+            background: rgba(0,0,0,0.85); color: #0f0; padding: 12px;
+            font: 13px monospace; border-radius: 8px; white-space: pre-wrap; }
+    #controls { position: absolute; top: 10px; right: 10px; z-index: 99;
+                background: rgba(0,0,0,0.85); color: #fff; padding: 12px;
+                font: 13px monospace; border-radius: 8px; }
+    #controls label { display: block; margin: 4px 0; }
+    #controls input { width: 80px; }
+  </style>
+</head>
+<body>
+  <div id="c"></div>
+  <div id="info"></div>
+  <div id="controls">
+    <label>Scale: <input type="range" id="sScale" min="1" max="100" value="8"><span id="vScale">8</span></label>
+    <label>MinPixelSize: <input type="range" id="sMinPx" min="0" max="128" value="0"><span id="vMinPx">0</span></label>
+    <label><input type="checkbox" id="cClamp"> ClampToGround</label>
+  </div>
+  <script>
+    const C = window.Cesium;
+    C.Ion.defaultAccessToken = undefined;
+    const info = document.getElementById('info');
+
+    const viewer = new C.Viewer('c', {
+      imageryProvider: new C.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' }),
+      baseLayerPicker: false, geocoder: false, animation: false, timeline: false, infoBox: false,
+    });
+
+    const lng = 109.85, lat = 40.65;
+
+    // Model A: CesiumMilkTruck at scale 8, NO minimumPixelSize, NO orientation
+    const entityA = viewer.entities.add({
+      name: 'A_MilkTruck_Simple',
+      position: C.Cartesian3.fromDegrees(lng, lat, 0),
+      model: {
+        uri: '/models/cesium_milk_truck.glb',
+        scale: 8,
+      }
+    });
+
+    // Model B: same but with minimumPixelSize
+    const entityB = viewer.entities.add({
+      name: 'B_MilkTruck_MinPx',
+      position: C.Cartesian3.fromDegrees(lng + 0.001, lat, 0),
+      model: {
+        uri: '/models/cesium_milk_truck.glb',
+        scale: 8,
+        minimumPixelSize: 64,
+      }
+    });
+
+    // Model C: with orientation (heading north)
+    const posC = C.Cartesian3.fromDegrees(lng - 0.001, lat, 0);
+    const entityC = viewer.entities.add({
+      name: 'C_MilkTruck_Oriented',
+      position: posC,
+      orientation: C.Transforms.headingPitchRollQuaternion(posC, new C.HeadingPitchRoll(0, 0, 0)),
+      model: {
+        uri: '/models/cesium_milk_truck.glb',
+        scale: 8,
+      }
+    });
+
+    info.textContent = 'A: simple (center) | B: +minPixelSize (east) | C: +orientation (west)';
+
+    viewer.camera.flyTo({
+      destination: C.Cartesian3.fromDegrees(lng, lat, 500),
+      orientation: { heading: 0, pitch: C.Math.toRadians(-30), roll: 0 },
+      duration: 1
+    });
+
+    // Interactive controls for Model A
+    const sScale = document.getElementById('sScale');
+    const sMinPx = document.getElementById('sMinPx');
+    const cClamp = document.getElementById('cClamp');
+    const vScale = document.getElementById('vScale');
+    const vMinPx = document.getElementById('vMinPx');
+
+    function updateModel() {
+      const scale = parseInt(sScale.value);
+      const minPx = parseInt(sMinPx.value);
+      const clamp = cClamp.checked;
+      vScale.textContent = scale;
+      vMinPx.textContent = minPx;
+      entityA.model.scale = scale;
+      entityA.model.minimumPixelSize = minPx;
+      entityA.model.heightReference = clamp ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
+      info.textContent = 'A: scale=' + scale + ' minPx=' + minPx + ' clamp=' + clamp;
+    }
+    sScale.oninput = sMinPx.oninput = cClamp.onchange = updateModel;
+  </script>
+</body>
+</html>

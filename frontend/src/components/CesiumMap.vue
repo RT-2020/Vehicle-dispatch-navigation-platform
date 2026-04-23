@@ -55,11 +55,28 @@ import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
 import type { Vehicle, RoadEdge, RouteResult } from '../types'
 import { vehiclesApi, roadsApi } from '../api'
 import { useVehicleStore } from '../stores/useVehicleStore'
-import { getVehicleIcon } from '../utils/vehicleIcon'
+import { getOrientationForVehicle } from '../utils/vehicleOrientation'
 import {
   startAnimator, stopAnimator, startAnimation, setInitialPosition,
   getCurrentPosition, removeAnimation
 } from '../composables/useVehicleAnimator'
+
+const TRUCK_MODEL_URI = '/models/cesium_milk_truck.glb'
+const TRUCK_MODEL_SCALE = 8
+
+let _statusColors: Record<string, any> | null = null
+function getStatusColors(): Record<string, any> {
+  if (!_statusColors) {
+    const C = (window as any).Cesium
+    _statusColors = {
+      offline: C.Color.fromCssColorString('#9e9e9e').withAlpha(0.85),
+      empty: C.Color.fromCssColorString('#8bc34a').withAlpha(0.85),
+      loaded: C.Color.fromCssColorString('#ff9800').withAlpha(0.85),
+      alert: C.Color.fromCssColorString('#f44336').withAlpha(0.85),
+    }
+  }
+  return _statusColors
+}
 
 const emit = defineEmits<{
   (e: 'viewerReady', viewer: any): void
@@ -91,6 +108,8 @@ const overlayElements = new Map<number, HTMLElement>()
 
 onMounted(async () => {
   const C = (window as any).Cesium
+
+  getStatusColors() // 预初始化颜色缓存
 
   // 尝试加载 Cesium World Terrain（真实地形高程）
   try {
@@ -129,8 +148,7 @@ onMounted(async () => {
       infoBox: false,
       selectionIndicator: true
     })
-    // 放大地形高程差异，使 80m 高差更明显
-    viewer.value.scene.verticalExaggeration = 5.0
+    // 注意：不设置 verticalExaggeration，否则 3D 模型也会被纵向拉伸变形
   }
 
   // 飞到矿区 — 使用更倾斜的视角以突出 3D 效果
@@ -245,16 +263,15 @@ async function loadVehicles() {
 
 // ======== 车辆 Entity 管理（核心改造） ========
 
-function getStatusKey(v: Vehicle): string {
-  if (v.status === 'offline') return 'offline'
-  return v.loadStatus === 'loaded' ? 'loaded' : 'empty'
+function computeStatusKey(status: string, loadStatus?: string): string {
+  return status === 'offline' ? 'offline' : loadStatus === 'loaded' ? 'loaded' : 'empty'
 }
 
 function updateVehicleEntity(v: Vehicle) {
   const C = (window as any).Cesium
   if (v.currentLat == null || v.currentLng == null) return
 
-  const statusKey = getStatusKey(v)
+  const statusKey = computeStatusKey(v.status, v.loadStatus)
 
   if (vehicleEntities.has(v.id)) {
     const entity = vehicleEntities.get(v.id)
@@ -270,31 +287,35 @@ function updateVehicleEntity(v: Vehicle) {
       v.currentElevation || 0  // toElev
     )
 
-    // 更新 billboard 图标颜色
-    if (entity.billboard) {
-      entity.billboard.image = getVehicleIcon(statusKey)
+    // 更新模型颜色和混合比例（状态着色）
+    if (entity.model) {
+      entity.model.color = getStatusColors()[statusKey] || C.Color.WHITE
+      entity.model.colorBlendAmount = statusKey === 'offline' ? 0.8 : 0.5
     }
     entity.description = formatVehicleDesc(v)
   } else {
-    // 首次创建：使用 CallbackProperty 驱动位置和旋转
+    // 首次创建：使用 CallbackProperty 驱动位置和朝向
     const entity = viewer.value.entities.add({
       position: new C.CallbackProperty(() => {
         const anim = getCurrentPosition(v.id)
         if (anim) return C.Cartesian3.fromDegrees(anim.lng, anim.lat, anim.elev)
         return C.Cartesian3.fromDegrees(v.currentLng!, v.currentLat!, v.currentElevation || 0)
       }, false),
-      billboard: {
-        image: getVehicleIcon(statusKey),
-        width: 32,
-        height: 32,
-        verticalOrigin: C.VerticalOrigin.CENTER,
+      orientation: new C.CallbackProperty(() => {
+        return getOrientationForVehicle(v.id)
+      }, false),
+      model: {
+        uri: TRUCK_MODEL_URI,
+        scale: TRUCK_MODEL_SCALE,
+        minimumPixelSize: 0,
+        color: getStatusColors()[statusKey] || C.Color.WHITE,
+        colorBlendMode: C.ColorBlendMode.MIX,
+        colorBlendAmount: statusKey === 'offline' ? 0.8 : 0.5,
+        silhouetteColor: C.Color.BLACK,
+        silhouetteSize: 1,
         heightReference: C.HeightReference.NONE,
-        rotation: new C.CallbackProperty(() => {
-          const anim = getCurrentPosition(v.id)
-          const heading = anim ? anim.heading : v.currentHeading
-          return C.Math.toRadians(-heading)
-        }, false),
-        alignedAxis: C.Cartesian3.UNIT_Z,
+        shadows: C.ShadowMode.DISABLED,
+        runAnimations: false,
       },
       label: {
         text: new C.CallbackProperty(() => {
@@ -336,9 +357,11 @@ function updateVehicleStatus(data: { vehicleId: number; status: string; loadStat
 
   const entity = vehicleEntities.get(data.vehicleId)
   if (entity) {
-    const statusKey = data.status === 'offline' ? 'offline'
-      : data.loadStatus === 'loaded' ? 'loaded' : 'empty'
-    entity.billboard.image = getVehicleIcon(statusKey)
+    const statusKey = computeStatusKey(data.status, data.loadStatus)
+    if (entity.model) {
+      entity.model.color = getStatusColors()[statusKey] || C.Color.WHITE
+      entity.model.colorBlendAmount = statusKey === 'offline' ? 0.8 : 0.5
+    }
     entity.description = formatVehicleDesc(v)
   }
 }
